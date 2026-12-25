@@ -1,0 +1,8 @@
+#!/usr/bin/python
+# hints - keyboard hint mode for the desktop on Hyprland. See README.md, or `hints --help`.
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from hintslib.cli import main
+
+if __name__ == "__main__":
+    sys.exit(main())

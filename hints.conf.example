@@ -1,0 +1,10 @@
+# hints.conf - copy to ~/.config/hints/hints.conf
+#
+# window class (hyprctl activewindow -j | jq .class) and the browser's --remote-debugging-port
+brave-browser 9222
+chromium 9223
+
+# Measure where the page sits in the browser window by moving the pointer over it, instead of assuming it
+# fills the window below the toolbar. Use it if labels are shifted (a sidebar, vertical tabs, a docked
+# devtools). The pointer jumps briefly while hints starts, then goes back.
+# set calibrate on

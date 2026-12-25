@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>hints demo</title>
+<style>
+  body { margin: 0; background: #14161a; color: #d7dae0; font: 16px/1.55 system-ui, sans-serif; }
+  nav { display: flex; gap: 22px; align-items: center; padding: 14px 40px; border-bottom: 1px solid #2a2e36; }
+  nav b { margin-right: auto; font-size: 18px; }
+  a { color: #7ab7ff; }
+  main { display: grid; grid-template-columns: 1fr 260px; gap: 48px; max-width: 1000px; margin: 28px auto; padding: 0 40px; }
+  h1 { margin: 0 0 6px; font-size: 28px; }
+  .meta { color: #8b93a1; font-size: 13px; margin-bottom: 18px; }
+  pre { background: #1d2026; padding: 12px 14px; border-radius: 6px; }
+  button, input { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid #3a404b; background: #22262d; color: inherit; }
+  aside ul { list-style: none; padding: 0; margin: 0 0 18px; }
+  aside li { padding: 5px 0; }
+</style>
+<nav><b>Field Notes</b><a href="#">Articles</a><a href="#">Archive</a><a href="#">About</a><button>Subscribe</button></nav>
+<main>
+  <article>
+    <h1>Moving the pointer without moving your hands</h1>
+    <div class="meta">Posted by <a href="#">rns</a> · 6 min read · <a href="#">desktop</a>, <a href="#">keyboard</a></div>
+    <p>Hint mode puts a short label on everything you can act on. Type the label and the pointer lands there, so the hand never leaves the home row.</p>
+    <p>On a page, links and buttons are found through the browser itself, which means the positions are exact. Everywhere else a screen grid narrows the target down in four keys.</p>
+    <pre>$ hints text   # copy a paragraph
+$ hints words  # copy a range of words</pre>
+    <p>Text mode labels each paragraph, heading and list item. Word mode lets you pick a start and an end, and copies everything in between, line breaks included.</p>
+    <p><input placeholder="Search the archive" size="28"> <button>Search</button></p>
+  </article>
+  <aside>
+    <h3>Popular</h3>
+    <ul><li><a href="#">A keyboard-only desktop</a></li><li><a href="#">Wayland layer shells</a></li><li><a href="#">Dotfiles that survive a reinstall</a></li></ul>
+    <h3>Elsewhere</h3>
+    <ul><li><a href="#">Feed</a></li><li><a href="#">Source</a></li></ul>
+  </aside>
+</main>
