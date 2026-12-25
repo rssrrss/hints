@@ -10,6 +10,24 @@ class ConfigTest(unittest.TestCase):
     def test_calibrate_defaults_off(self):
         self.assertFalse(config.parse("brave-browser 9222").calibrate)
 
+    def test_ocr_options(self):
+        cfg = config.parse("set ocr off\nset ocr-lang eng+ind\nset ocr-scale 3\n")
+        self.assertEqual((cfg.ocr, cfg.ocr_lang, cfg.ocr_scale), (False, "eng+ind", 3))
+        self.assertEqual(config.parse("set ocr-scale 9\nset ocr-scale x").ocr_scale, 2)  # out of range or not a number
+        self.assertEqual(cfg.ports, {})
+        cfg = config.parse("brave-browser 9222")
+        self.assertEqual((cfg.ocr, cfg.ocr_lang), (True, "eng"))
+
+    def test_options_without_ports_keep_the_default_ports(self):
+        import os, tempfile
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(os.path.join(home, "hints"))
+            with open(os.path.join(home, "hints", "hints.conf"), "w") as f:
+                f.write("set ocr off\n")
+            cfg = config.load({"XDG_CONFIG_HOME": home, "XDG_CONFIG_DIRS": home})
+        self.assertEqual(cfg.ports, config.DEFAULT_PORTS)
+        self.assertFalse(cfg.ocr)
+
     def test_lookup_order(self, ):
         import os, tempfile
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as etc:

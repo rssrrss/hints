@@ -60,6 +60,25 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(__import__("json").loads(out), [[["a", [10, 20, 30, 40]], "text"]])
 
+    def test_text_in_a_non_browser_window_reads_the_screen(self):
+        items = [[1, 2, 3, 4, "from ocr"]]
+        with mock.patch.object(cli.hypr, "check"), mock.patch.object(cli.hypr, "focused_monitor", return_value=MONITOR), \
+                mock.patch.object(cli.hypr, "active_window", return_value={"class": "Alacritty"}), \
+                mock.patch.object(cli.pages, "scan", return_value=None), \
+                mock.patch.object(cli.ocr, "scan", return_value=(mock.Mock(), items)) as ocr_scan:
+            code, out, _ = run(["text", "dump"])
+        self.assertEqual(code, 0)
+        ocr_scan.assert_called_once()
+        self.assertEqual(__import__("json").loads(out), [[["a", [1, 2, 3, 4]], "from ocr"]])
+
+    def test_links_and_scroll_never_use_ocr(self):
+        with mock.patch.object(cli.hypr, "check"), mock.patch.object(cli.hypr, "focused_monitor", return_value=MONITOR), \
+                mock.patch.object(cli.hypr, "active_window", return_value={}), mock.patch.object(cli.pages, "scan", return_value=None), \
+                mock.patch.object(cli.ocr, "scan") as ocr_scan:
+            run(["dump"])
+            run(["scroll", "dump"])
+        ocr_scan.assert_not_called()
+
     def test_scroll_with_nothing_to_scroll_exits_quietly(self):
         with mock.patch.object(cli.hypr, "check"), mock.patch.object(cli.hypr, "focused_monitor", return_value=MONITOR), \
                 mock.patch.object(cli.hypr, "active_window", return_value={}), mock.patch.object(cli.pages, "scan", return_value=None):

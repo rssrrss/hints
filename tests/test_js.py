@@ -8,7 +8,7 @@ try:
 except ImportError:  # pragma: no cover
     sync_playwright = None
 
-from hintslib import js
+from hintslib import js, pages
 from hintslib.state import State
 
 CHROMIUM = (os.environ.get("CHROMIUM") or shutil.which("chromium") or shutil.which("chromium-browser")
@@ -144,7 +144,7 @@ class PageScriptsTest(unittest.TestCase):
 
     def test_state_scroll_pick_end_to_end(self):
         pg = self.page(url=(DOCS / "scroll-demo.html").as_uri(), width=1322, height=640)
-        page = PlaywrightPage(pg)
+        page = pages.Page(PlaywrightPage(pg))
         def find(kind):
             r = scan(pg, kind)
             return page, [it for it in r["items"]]
@@ -159,7 +159,7 @@ class PageScriptsTest(unittest.TestCase):
 
     def test_state_blocks_copy_end_to_end(self):
         pg = self.page("<body style='margin:0'><p>first</p><p>second paragraph</p>")
-        page = PlaywrightPage(pg)
+        page = pages.Page(PlaywrightPage(pg))
         act = Actions()
         st = State("blocks", (1000, 600), lambda kind: (page, scan(pg, kind)["items"]), act)
         self.assertTrue(st.key("s", "s"))

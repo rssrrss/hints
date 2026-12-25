@@ -10,7 +10,7 @@ copies text or selects a scroll area.
 - `hints scroll`: labels every scrollable section (the page, a sidebar, a panel); typing a label puts the pointer on it and focuses it, so wheel and keyboard scrolling act on that section.
 - `hints grid`: the screen grid.
 
-These page modes work in Chromium-based browsers (Brave, Chromium, Chrome). Anywhere else they fall back to the screen grid, except `hints scroll`, which just says there is nothing to scroll.
+These page modes work in Chromium-based browsers (Brave, Chromium, Chrome). In any other window `hints text` and `hints words` read the text on screen with tesseract (see below); `hints` falls back to the screen grid, and `hints scroll` just says there is nothing to scroll.
 
 Screen grid: two keys pick a cell (column, row), then `qwe/asd/zxc` narrow it down by ninths.
 Tab switches mode (links to grid, text to words), Backspace deletes a key, Esc or Space quits.
@@ -47,6 +47,17 @@ moves the pointer onto it and focuses it
 The page used in these shots is `docs/demo.html`. `docs/scroll-demo.html` has three independent scroll areas
 (a sidebar, a chat panel and the page itself) for trying `hints scroll`.
 
+## Text from other windows (OCR)
+
+In a terminal, a PDF viewer or any window that is not a browser page, `hints text` and `hints words` capture the
+window (`grim`), prepare it (grayscale, inverted if it is dark, enlarged 2x) and read it with tesseract. The result is
+the same as in the browser: one label per paragraph (copy it) or per word (pick a start and an end). Reading a
+window takes about a second. It also runs when a browser has no debug port, or its page has no text.
+
+It only finds text. A button with an icon, or text drawn in a very small or stylised font, can be missed or misread;
+raising `set ocr-scale` to 3 helps with small text at the cost of speed. Language data is per language, so for
+Indonesian text install `tesseract-data-ind` and use `set ocr-lang eng+ind`.
+
 ## Requirements
 
 - Hyprland. Tested on 0.57, where the pointer is moved with the Lua dispatcher
@@ -54,9 +65,10 @@ The page used in these shots is `docs/demo.html`. `docs/scroll-demo.html` has th
 - Python 3 (tested on 3.14) with `python-gobject`, GTK 3 and `gtk-layer-shell`
 - `wl-clipboard` for the copy modes
 - `notify-send` (libnotify), optional: used for the "copied" popup, otherwise messages go to stderr
+- `tesseract` with language data, `grim` and ImageMagick (`magick`), optional: only for text from windows that are not a browser page
 - For the page modes, a Chromium-based browser (Brave, Chromium, Chrome) started with `--remote-debugging-port=<port>`
 
-Arch: `pacman -S python-gobject gtk3 gtk-layer-shell wl-clipboard libnotify`
+Arch: `pacman -S python-gobject gtk3 gtk-layer-shell wl-clipboard libnotify`, and for OCR `pacman -S tesseract tesseract-data-eng grim imagemagick`
 
 If something is missing, `hints` says what (and shows it as a notification) instead of failing with a traceback.
 
@@ -98,6 +110,9 @@ Chromium 9223. See `hints.conf.example`.
 ```
 brave-browser 9222        # window class, debug port
 set calibrate on          # optional, see below
+set ocr off               # do not read the screen with tesseract (default on)
+set ocr-lang eng+ind      # tesseract languages (default eng)
+set ocr-scale 3           # enlarge the capture 1 to 4 times before reading it (default 2)
 ```
 
 **Where the page sits.** By default hints assumes the page fills the browser window right down to its bottom and
@@ -112,6 +127,8 @@ them, and puts the pointer back. It costs about a quarter of a second at start.
 - Text covered by a painted element (a modal) is skipped; transparent overlay links and screen-reader-only copies
   are ignored.
 - Labels are 1, 2 or 3 letters depending on how many targets there are; at most 2000 targets.
+- OCR words below 40% confidence are dropped; `hints scroll` and links have no OCR version, since a screenshot shows
+  neither scroll areas nor clickable things.
 - Scroll mode finds containers with `overflow: auto|scroll` taller than their box, plus the page itself. It gives a
   section without a `tabindex` one (`-1`) so it can take focus. The click is dispatched through the debug port at a
   spot with nothing interactive under it; a page with a click handler on plain content would still see it. If no
@@ -133,6 +150,7 @@ hintslib/cli.py       arguments, environment checks
 hintslib/state.py     what each key does (no GTK, unit tested)
 hintslib/overlay.py   the layer-shell window and drawing
 hintslib/pages.py     finding targets in the browser tab, mapping them onto the screen
+hintslib/ocr.py       reading text from the screen with tesseract, for windows that are not a browser page
 hintslib/cdp.py       websocket client for the DevTools protocol
 hintslib/js/*.js      the scripts that run inside the page
 hintslib/hypr.py      hyprctl wrappers

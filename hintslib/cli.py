@@ -1,6 +1,6 @@
 """Command line: parse arguments, check the environment, run a session."""
 import json, subprocess, sys
-from . import actions, config, hypr, pages
+from . import actions, config, hypr, ocr, pages
 from .state import NothingToDo, State
 
 USAGE = """usage: hints [links|text|words|scroll|grid] [dump]
@@ -12,8 +12,9 @@ USAGE = """usage: hints [links|text|words|scroll|grid] [dump]
   grid     screen grid, two keys then 3x3 keys
   dump     print the targets as JSON instead of showing the overlay (for debugging)
 
-Page modes need a Chromium-based browser focused and started with --remote-debugging-port; anywhere else, or when
-the page has nothing to offer, hints falls back to the grid (scroll mode just says there is nothing to scroll).
+Page modes need a Chromium-based browser focused and started with --remote-debugging-port. In any other window,
+text and words read the text on screen with tesseract (if installed); links fall back to the grid, and scroll just
+says there is nothing to scroll.
 Config: $XDG_CONFIG_HOME/hints/hints.conf (see README)."""
 
 MODES = {"links": "links", "text": "blocks", "words": "words", "scroll": "scroll", "grid": "grid"}
@@ -45,7 +46,11 @@ def main(argv=None):
     act = actions.Actions(origin)
 
     def scan(kind):
-        return pages.scan(hypr.active_window(), kind, cfg, origin)
+        win = hypr.active_window()
+        found = pages.scan(win, kind, cfg, origin)
+        if found or kind not in ("blocks", "words"):
+            return found
+        return ocr.scan(win, kind, cfg, origin, actions.notify)  # not a browser page: read the screen
 
     try:
         state = State(mode, size, scan, act)

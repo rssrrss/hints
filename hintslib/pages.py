@@ -3,6 +3,30 @@ import threading, time
 from . import cdp, hypr, js
 
 MAX_TARGETS = 2000
+CLICK_EVENTS = ("mousePressed", "mouseReleased")
+
+class Page:
+    """A browser tab as a hint source: what picking a hint needs from it."""
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def copy_range(self, a, b):
+        """Text from word a to word b of the last words scan, with the page's own line breaks."""
+        return self.conn.eval(js.render("copy_range", a=a, b=b))
+
+    def select_section(self, i):
+        """Make scroll section i the one scrolling acts on: a real click on a plain spot in it (Vimium takes its
+        scroll target from the last real click and ignores focus), then focus, which the click would have moved."""
+        point = self.conn.eval(js.render("safe_point", i=i))
+        if point:
+            for kind in CLICK_EVENTS:
+                self.conn.call("Input.dispatchMouseEvent",
+                               {"type": kind, "x": point[0], "y": point[1], "button": "left", "clickCount": 1})
+        self.conn.eval(js.render("scroll_focus", i=i))
+
+    def close(self):
+        self.conn.close()
 
 def _calibrate(conn, win):
     """(x, y, scale) of the page's top-left corner on screen, measured by moving the pointer over the page
@@ -50,8 +74,8 @@ def to_screen(win, view_w, view_h, items, kind, calibration=None):
     return out[:MAX_TARGETS]
 
 def scan(win, kind, config, origin=(0, 0)):
-    """(connection to the tab, items) with item rects relative to the monitor at `origin`, or None.
-    The connection stays open: the caller uses it to copy text, click and focus, and must close it."""
+    """(Page, items) with item rects relative to the monitor at `origin`, or None.
+    The tab connection stays open: the caller uses it to copy text, click and focus, and must close the Page."""
     port = config.ports.get(win.get("class"))
     if not port:
         return None
@@ -90,4 +114,4 @@ def scan(win, kind, config, origin=(0, 0)):
         except OSError:
             pass
     items = to_screen(win, res["w"], res["h"], res["items"], kind, calibration)
-    return conn, [[it[0] - origin[0], it[1] - origin[1], *it[2:]] for it in items]
+    return Page(conn), [[it[0] - origin[0], it[1] - origin[1], *it[2:]] for it in items]

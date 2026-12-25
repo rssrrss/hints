@@ -1,10 +1,9 @@
 """The state of one hints session and what each key does. No GTK in here, so it can be tested."""
-from . import cdp, js, labels
+from . import cdp, labels
 
 COLS = "asdfghjklqwert"
 ROWS = "uiopzxcv"
 SUB = ["qwe", "asd", "zxc"]
-CLICK_EVENTS = ("mousePressed", "mouseReleased")
 
 class NothingToDo(Exception):
     """The mode has no targets and no fallback (scroll mode on a page with nothing to scroll)."""
@@ -12,12 +11,12 @@ class NothingToDo(Exception):
 class State:
     def __init__(self, mode, size, scan, actions):
         self.W, self.H = size
-        self.scan = scan          # kind -> (page connection, items) or None; items are monitor-relative rects
+        self.scan = scan          # kind -> (source, items) or None; items are monitor-relative rects
         self.act = actions
         self.mode = mode
         self.targets = None       # [(label, [x, y, w, h])]
         self.texts = []           # blocks mode: the text behind each target
-        self.page = None          # connection to the tab the targets came from
+        self.page = None          # the source of the targets (a Page, or an OCR source): copy_range, select_section, close
         self.typed = ""
         self.start = None         # words mode: index of the first picked word
         self.rect = [0, 0, self.W, self.H]  # grid mode
@@ -100,19 +99,12 @@ class State:
 
     def _copy_range(self, a, b):
         try:
-            self.act.copy(self.page.eval(js.render("copy_range", a=a, b=b)))
+            self.act.copy(self.page.copy_range(a, b))
         except cdp.CDPError as e:
             self.act.notify(f"hints: {e}")
 
     def _select_section(self, i):
-        """Make section i the one scrolling acts on: a real click on a plain spot in it (Vimium takes its scroll
-        target from the last real click and ignores focus), then focus, which the click would have moved."""
-        point = self.page.eval(js.render("safe_point", i=i))
-        if point:
-            for kind in CLICK_EVENTS:
-                self.page.call("Input.dispatchMouseEvent",
-                               {"type": kind, "x": point[0], "y": point[1], "button": "left", "clickCount": 1})
-        self.page.eval(js.render("scroll_focus", i=i))
+        self.page.select_section(i)
 
     def _grid_cell(self, char):
         self.typed += char

@@ -3,18 +3,18 @@ from hintslib import cdp
 from hintslib.state import NothingToDo, State
 
 class FakePage:
-    def __init__(self, values=None):
-        self.values, self.evals, self.calls, self.closed = values or {}, [], [], False
+    """A hint source: records what State asks of it."""
+    def __init__(self, text=None):
+        self.text, self.ranges, self.sections, self.closed = text, [], [], False
 
-    def eval(self, expr):
-        self.evals.append(expr)
-        for needle, value in self.values.items():
-            if needle in expr:
-                return value
-        return None
+    def copy_range(self, a, b):
+        self.ranges.append((a, b))
+        if isinstance(self.text, Exception):
+            raise self.text
+        return self.text
 
-    def call(self, method, params=None):
-        self.calls.append((method, params))
+    def select_section(self, i):
+        self.sections.append(i)
 
     def close(self):
         self.closed = True
@@ -83,54 +83,44 @@ class BlocksAndWordsTest(unittest.TestCase):
 
     def test_word_range_uses_start_and_end_in_either_order(self):
         for first, second in (("a", "d"), ("d", "a")):
-            st, act, page, _ = session("words", ITEMS)
-            page.values = {"getSelection": "picked text"}
+            st, act, page, _ = session("words", ITEMS, FakePage("picked text"))
             self.assertFalse(type_keys(st, first))
             self.assertEqual(st.start, "asd".index(first))
             self.assertTrue(type_keys(st, second))
             self.assertEqual(act.copied, ["picked text"])
-            self.assertIn("a = w[0], b = w[2]", page.evals[-1])
+            self.assertEqual(page.ranges, [(0, 2)])
 
     def test_enter_after_start_copies_single_word(self):
-        st, act, page, _ = session("words", ITEMS)
-        page.values = {"getSelection": "word"}
+        st, act, page, _ = session("words", ITEMS, FakePage("word"))
         type_keys(st, "s")
         self.assertTrue(st.key("Return", ""))
         self.assertEqual(act.copied, ["word"])
-        self.assertIn("a = w[1], b = w[1]", page.evals[-1])
+        self.assertEqual(page.ranges, [(1, 1)])
+
+    def test_enter_without_a_start_just_closes(self):
+        st, act, page, _ = session("words", ITEMS)
+        self.assertTrue(st.key("Return", ""))
+        self.assertEqual((act.copied, page.ranges), ([], []))
 
     def test_tab_switches_between_blocks_and_words_and_reloads(self):
-        st, _, _, scans = session("blocks", ITEMS)
+        st, _, page, scans = session("blocks", ITEMS)
         st.key("Tab", "")
         st.key("Tab", "")
         self.assertEqual(scans, ["blocks", "words", "blocks"])
+        self.assertTrue(page.closed)  # the previous source is closed when a new one replaces it
 
     def test_cdp_failure_is_reported_not_raised(self):
-        st, act, page, _ = session("words", ITEMS)
-        def boom(expr):
-            raise cdp.CDPError("gone")
-        page.eval = boom
+        st, act, *_ = session("words", ITEMS, FakePage(cdp.CDPError("gone")))
         type_keys(st, "a")
         type_keys(st, "s")
         self.assertEqual(act.notes, ["hints: gone"])
 
 class ScrollTest(unittest.TestCase):
-    def test_pick_clicks_a_safe_point_then_focuses_then_moves(self):
+    def test_pick_selects_the_section_and_moves_the_pointer_onto_it(self):
         st, act, page, _ = session("scroll", [[0, 0, 500, 400], [0, 0, 100, 400]])
-        page.values = {"const set = new Set": [30, 40]}
         self.assertTrue(type_keys(st, "s"))
-        self.assertEqual([c[0] for c in page.calls], ["Input.dispatchMouseEvent"] * 2)
-        self.assertEqual([c[1]["type"] for c in page.calls], ["mousePressed", "mouseReleased"])
-        self.assertEqual((page.calls[0][1]["x"], page.calls[0][1]["y"]), (30, 40))
-        self.assertIn("focus(", page.evals[-1])
-        self.assertIn("els[1]", page.evals[0])
+        self.assertEqual(page.sections, [1])
         self.assertEqual(act.moves, [(50, 200)])
-
-    def test_no_safe_point_still_focuses_without_clicking(self):
-        st, act, page, _ = session("scroll", [[0, 0, 500, 400]])
-        type_keys(st, "a")
-        self.assertEqual(page.calls, [])
-        self.assertIn("focus(", page.evals[-1])
 
     def test_nothing_to_scroll_raises(self):
         with self.assertRaises(NothingToDo):

@@ -8,3 +8,9 @@ chromium 9223
 # fills the window below the toolbar. Use it if labels are shifted (a sidebar, vertical tabs, a docked
 # devtools). The pointer jumps briefly while hints starts, then goes back.
 # set calibrate on
+
+# Text from windows that are not a browser page is read with tesseract. Turn that off, add languages
+# (install tesseract-data-<lang> first), or enlarge the capture more for very small text.
+# set ocr off
+# set ocr-lang eng+ind
+# set ocr-scale 3
