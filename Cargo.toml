@@ -1,0 +1,28 @@
+[package]
+name = "hints"
+version = "0.2.0"
+edition = "2024"
+description = "Keyboard hint mode for the whole desktop on Hyprland"
+license = "MIT"
+
+[lib]
+name = "hints"
+path = "src/lib.rs"
+
+[[bin]]
+name = "hints"
+path = "src/main.rs"
+
+[dependencies]
+fontdue = "0.9.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+smithay-client-toolkit = "0.21.1"
+tiny-skia = "0.12.0"
+tungstenite = "0.30.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+codegen-units = 1

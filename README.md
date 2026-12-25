@@ -62,24 +62,30 @@ Indonesian text install `tesseract-data-ind` and use `set ocr-lang eng+ind`.
 
 - Hyprland. Tested on 0.57, where the pointer is moved with the Lua dispatcher
   (`hl.dsp.cursor.move`); on older versions it falls back to `hyprctl dispatch movecursor`.
-- Python 3 (tested on 3.14) with `python-gobject`, GTK 3 and `gtk-layer-shell`
+- A compositor with `wlr-layer-shell` (Hyprland has it) and a monospace font (`ttf-dejavu` or anything fontconfig
+  resolves for `monospace:bold`)
 - `wl-clipboard` for the copy modes
 - `notify-send` (libnotify), optional: used for the "copied" popup, otherwise messages go to stderr
 - `tesseract` with language data, `grim` and ImageMagick (`magick`), optional: only for text from windows that are not a browser page
 - For the page modes, a Chromium-based browser (Brave, Chromium, Chrome) started with `--remote-debugging-port=<port>`
+- To build it: a Rust toolchain (`rustup default stable`, or `pacman -S rust`)
 
-Arch: `pacman -S python-gobject gtk3 gtk-layer-shell wl-clipboard libnotify`, and for OCR `pacman -S tesseract tesseract-data-eng grim imagemagick`
+Arch: `pacman -S wl-clipboard libnotify ttf-dejavu`, and for OCR `pacman -S tesseract tesseract-data-eng grim imagemagick`
 
-If something is missing, `hints` says what (and shows it as a notification) instead of failing with a traceback.
+`hints` is one self-contained binary: it talks to Wayland directly and does not need GTK or Python. If something is
+missing it says what (and shows it as a notification) instead of failing with a backtrace.
 
 ## Setup
 
 ```sh
-git clone <this repo> ~/hints
-ln -s ~/hints/hints ~/.local/bin/hints
+git clone <this repo> ~/hints && cd ~/hints
+cargo build --release
+ln -s "$PWD/target/release/hints" ~/.local/bin/hints
 mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/hints"
-cp ~/hints/hints.conf.example "${XDG_CONFIG_HOME:-$HOME/.config}/hints/hints.conf"
+cp hints.conf.example "${XDG_CONFIG_HOME:-$HOME/.config}/hints/hints.conf"
 ```
+
+(`cargo install --path .` works too and puts the binary in `$CARGO_HOME/bin`, `~/.cargo/bin` by default.)
 
 Start the browser with its debug port, for example in `brave-flags.conf` / `chromium-flags.conf`:
 
@@ -127,6 +133,8 @@ them, and puts the pointer back. It costs about a quarter of a second at start.
 - Text covered by a painted element (a modal) is skipped; transparent overlay links and screen-reader-only copies
   are ignored.
 - Labels are 1, 2 or 3 letters depending on how many targets there are; at most 2000 targets.
+- The overlay is drawn at one pixel per logical pixel. On a fractionally scaled monitor the compositor scales it up
+  and it looks a little soft; positions are still right.
 - OCR words below 40% confidence are dropped; `hints scroll` and links have no OCR version, since a screenshot shows
   neither scroll areas nor clickable things.
 - Scroll mode finds containers with `overflow: auto|scroll` taller than their box, plus the page itself. It gives a
@@ -138,23 +146,27 @@ them, and puts the pointer back. It costs about a quarter of a second at start.
 ## Development
 
 ```sh
-python -m unittest discover -s tests -t .
+cargo test                 # unit tests, the websocket client, and the page scripts in a headless browser
+cargo clippy --all-targets
 ```
 
-The page-script tests need Playwright (`python-playwright`) and a Chromium-based browser (`chromium`, `brave` or
-`google-chrome-stable` on the path, or `CHROMIUM=/path/to/browser`); without them those tests are skipped.
+The browser tests need a Chromium-based browser (`chromium`, `brave`, `google-chrome-stable` on the path, or
+`CHROMIUM=/path/to/browser`); without one they are skipped. The OCR test needs tesseract and ImageMagick and is
+skipped without them. `HINTS_DEBUG=1 hints` prints the keys the overlay receives and how long each tab scan took;
+`HINTS_TEST_PNG_DIR=/some/dir cargo test render` writes the pictures the render tests draw.
 
 ```
-hints                 launcher
-hintslib/cli.py       arguments, environment checks
-hintslib/state.py     what each key does (no GTK, unit tested)
-hintslib/overlay.py   the layer-shell window and drawing
-hintslib/pages.py     finding targets in the browser tab, mapping them onto the screen
-hintslib/ocr.py       reading text from the screen with tesseract, for windows that are not a browser page
-hintslib/cdp.py       websocket client for the DevTools protocol
-hintslib/js/*.js      the scripts that run inside the page
-hintslib/hypr.py      hyprctl wrappers
-tests/                unit tests, plus page-script tests in a headless browser
+src/main.rs, cli.rs    arguments, environment checks, running a session
+src/state.rs           what each key does (no Wayland, unit tested)
+src/overlay.rs         the layer-shell window and keyboard (smithay-client-toolkit)
+src/render.rs          drawing with tiny-skia and fontdue
+src/pages.rs           finding targets in the browser tab, mapping them onto the screen
+src/ocr.rs             reading text from the screen with tesseract
+src/cdp.rs             websocket client for the DevTools protocol
+src/hypr.rs            hyprctl wrappers
+src/config.rs          hints.conf
+js/*.js                the scripts that run inside the page
+tests/                 websocket client and headless-browser tests
 ```
 
 ## License
