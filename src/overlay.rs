@@ -12,6 +12,11 @@ use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     delegate_dispatch2, delegate_registry,
     output::{OutputHandler, OutputState},
+    reexports::calloop::{
+        EventLoop,
+        timer::{TimeoutAction, Timer},
+    },
+    reexports::calloop_wayland_source::WaylandSource,
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
     seat::{
@@ -27,7 +32,9 @@ use smithay_client_toolkit::{
     },
     shm::{Shm, ShmHandler, slot::SlotPool},
 };
+use std::collections::VecDeque;
 use std::num::NonZeroU32;
+use std::time::Duration;
 use tiny_skia::Pixmap;
 
 struct Overlay {
@@ -44,6 +51,32 @@ struct Overlay {
     height: u32,
     configured: bool,
     exit: bool,
+    /// Keys fed in by HINTS_KEYS, for demos and recordings.
+    script: VecDeque<(&'static str, Option<char>)>,
+}
+
+/// HINTS_KEYS="a s Return": a script of key presses fed to the overlay one by one every HINTS_KEY_DELAY
+/// milliseconds (default 800), as if typed. Special keys by name (Escape, Return, Tab, BackSpace, space), anything
+/// else is typed character by character, so a label like "sh" can be written as is. Meant for screen recordings
+/// and for trying the overlay without a keyboard.
+fn parse_script(keys: &str) -> VecDeque<(&'static str, Option<char>)> {
+    let mut script = VecDeque::new();
+    for token in keys.split_whitespace() {
+        match token {
+            "Escape" => script.push_back(("Escape", None)),
+            "Return" => script.push_back(("Return", None)),
+            "Tab" => script.push_back(("Tab", None)),
+            "BackSpace" => script.push_back(("BackSpace", None)),
+            "space" => script.push_back(("space", None)),
+            _ => script.extend(
+                token
+                    .chars()
+                    .filter(char::is_ascii_graphic)
+                    .map(|c| ("", Some(c))),
+            ),
+        }
+    }
+    script
 }
 
 /// Show the overlay for `state` until a key ends it. The state is closed on the way out.
@@ -51,7 +84,7 @@ pub fn run(state: State<'static>) -> Result<(), String> {
     let fonts = Fonts::load()?;
     let conn = Connection::connect_to_env()
         .map_err(|e| format!("cannot connect to the Wayland compositor: {e}"))?;
-    let (globals, mut queue) =
+    let (globals, queue) =
         registry_queue_init(&conn).map_err(|e| format!("Wayland registry: {e}"))?;
     let qh = queue.handle();
     let compositor = CompositorState::bind(&globals, &qh)
@@ -69,6 +102,15 @@ pub fn run(state: State<'static>) -> Result<(), String> {
     layer.commit(); // the compositor answers with the size to draw at
 
     let pool = SlotPool::new(1366 * 768 * 4, &shm).map_err(|e| format!("shared memory: {e}"))?;
+    let script = std::env::var("HINTS_KEYS")
+        .map(|k| parse_script(&k))
+        .unwrap_or_default();
+    let delay = Duration::from_millis(
+        std::env::var("HINTS_KEY_DELAY")
+            .ok()
+            .and_then(|d| d.parse().ok())
+            .unwrap_or(800),
+    );
     let mut overlay = Overlay {
         registry_state: RegistryState::new(&globals),
         seat_state: SeatState::new(&globals, &qh),
@@ -83,11 +125,32 @@ pub fn run(state: State<'static>) -> Result<(), String> {
         height: 0,
         configured: false,
         exit: false,
+        script,
     };
     let result = (|| {
+        let mut event_loop: EventLoop<Overlay> =
+            EventLoop::try_new().map_err(|e| format!("event loop: {e}"))?;
+        WaylandSource::new(conn.clone(), queue)
+            .insert(event_loop.handle())
+            .map_err(|e| format!("event loop: {e}"))?;
+        if !overlay.script.is_empty() {
+            event_loop
+                .handle()
+                .insert_source(
+                    Timer::from_duration(delay * 2),
+                    move |_, _, o: &mut Overlay| match o.script.pop_front() {
+                        Some((name, ch)) => {
+                            o.key(name, ch);
+                            TimeoutAction::ToDuration(delay)
+                        }
+                        None => TimeoutAction::Drop,
+                    },
+                )
+                .map_err(|e| format!("event loop: {e}"))?;
+        }
         while !overlay.exit {
-            queue
-                .blocking_dispatch(&mut overlay)
+            event_loop
+                .dispatch(None, &mut overlay)
                 .map_err(|e| format!("Wayland: {e}"))?;
         }
         Ok(())
@@ -97,6 +160,17 @@ pub fn run(state: State<'static>) -> Result<(), String> {
 }
 
 impl Overlay {
+    fn key(&mut self, name: &str, ch: Option<char>) {
+        if std::env::var_os("HINTS_DEBUG").is_some() {
+            eprintln!("key: name={name:?} char={ch:?}");
+        }
+        if self.state.key(name, ch) {
+            self.exit = true;
+        } else {
+            self.draw();
+        }
+    }
+
     fn draw(&mut self) {
         let (w, h) = (self.width.max(1), self.height.max(1));
         let Some(mut pm) = Pixmap::new(w, h) else {
@@ -172,17 +246,7 @@ impl KeyboardHandler for Overlay {
         event: KeyEvent,
     ) {
         let (name, ch) = classify(event.keysym, event.utf8.as_deref());
-        if std::env::var_os("HINTS_DEBUG").is_some() {
-            eprintln!(
-                "key: sym={:?} utf8={:?} -> name={name:?} char={ch:?}",
-                event.keysym, event.utf8
-            );
-        }
-        if self.state.key(name, ch) {
-            self.exit = true;
-        } else {
-            self.draw();
-        }
+        self.key(name, ch);
     }
 
     fn repeat_key(
@@ -338,6 +402,23 @@ delegate_dispatch2!(Overlay);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn script_parses_names_and_characters() {
+        let keys: Vec<_> = parse_script("a  Return / Tab sh").into_iter().collect();
+        assert_eq!(
+            keys,
+            [
+                ("", Some('a')),
+                ("Return", None),
+                ("", Some('/')),
+                ("Tab", None),
+                ("", Some('s')),
+                ("", Some('h'))
+            ]
+        );
+        assert!(parse_script("   ").is_empty());
+    }
 
     #[test]
     fn letters_digits_and_punctuation_are_characters() {

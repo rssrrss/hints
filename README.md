@@ -21,6 +21,14 @@ follow the section: Vimium takes its scroll target from the last real click, and
 Scroll afterwards with the touchpad (the wheel follows the pointer) or with the keyboard (arrows,
 Page Up/Down, Vimium's `j`/`k`, or your own scroll binds).
 
+## Demo
+
+![demo](docs/demo.gif)
+
+Links (the pointer lands on Subscribe), a text block, a range of words, then scroll sections: the sidebar, the chat
+panel and the page each scroll on their own. The recording was made without a keyboard, with the keys fed to the
+real overlay by `HINTS_KEYS` (see Development); `scripts/record-demo.sh` makes it again.
+
 ## Screenshots
 
 `hints`: links, buttons and inputs on the page
@@ -155,6 +163,12 @@ The browser tests need a Chromium-based browser (`chromium`, `brave`, `google-ch
 skipped without them. `HINTS_DEBUG=1 hints` prints the keys the overlay receives and how long each tab scan took;
 `HINTS_TEST_PNG_DIR=/some/dir cargo test render` writes the pictures the render tests draw.
 
+`HINTS_KEYS="a s Return"` feeds the overlay a script of key presses, one every `HINTS_KEY_DELAY` milliseconds
+(default 800), as if typed: special keys by name (`Escape`, `Return`, `Tab`, `BackSpace`, `space`), anything else one
+character at a time, so a label like `sh` is written as is. It is for recordings and for trying the overlay without
+a keyboard. `scripts/record-demo.sh` uses it with `wf-recorder` and `ffmpeg` to record `docs/demo.gif` from the demo
+pages in a browser.
+
 ```
 src/main.rs, cli.rs    arguments, environment checks, running a session
 src/state.rs           what each key does (no Wayland, unit tested)
@@ -167,6 +181,7 @@ src/hypr.rs            hyprctl wrappers
 src/config.rs          hints.conf
 js/*.js                the scripts that run inside the page
 tests/                 websocket client and headless-browser tests
+scripts/record-demo.sh  records docs/demo.gif
 ```
 
 ## License
